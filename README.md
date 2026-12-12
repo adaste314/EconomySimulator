@@ -5,14 +5,21 @@ steer a living economy toward the **dual mandate**: ~2% inflation and ~4.5% unem
 Random shocks (oil spikes, credit crunches, tech booms, fiscal stimulus) keep every run
 different. Survive a 6-year term and get graded on your average economic health.
 
-## Run it
-No build step, no dependencies. Just open the file:
+## Run it — two ways
+
+**1. Browser (zero install).** No build step, no dependencies — just open the file:
 
 ```bash
-open index.html
+open index.html        # or double-click index.html in Finder
 ```
 
-(or double-click `index.html` in Finder)
+**2. Streamlit (Python).** Same model and scoring, rebuilt with Streamlit widgets and
+Altair charts:
+
+```bash
+pip install -r requirements.txt
+streamlit run app.py
+```
 
 ## How the model works
 A small, teachable discrete-time macro model on quarterly steps — tuned for playability,
