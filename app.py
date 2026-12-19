@@ -171,14 +171,12 @@ s = ss.state
 q, y = (ss.qtr % 4) + 1, ss.qtr // 4 + 1
 fin = ss.finalized
 
-c1, c2, c3, c4, c5, c6 = st.columns(6)
+c1, c2, c3, c4, c5 = st.columns(5)
 c1.metric("Inflation", f"{s['inf']:.1f}%", f"{s['inf']-2:+.1f} vs 2% target", delta_color="inverse")
 c2.metric("Unemployment", f"{s['une']:.1f}%", f"{s['une']-4.5:+.1f} vs 4.5% natural", delta_color="inverse")
 c3.metric("GDP Growth", f"{s['gdp']:.1f}%", f"{s['gdp']-2:+.1f} vs 2% potential")
 c4.metric("Fed Funds", f"{s['rate']:.2f}%", "neutral ≈ 2.5%", delta_color="off")
-c5.metric("Fed Credibility", f"{s.get('cred', 100):.0f}/100",
-          "institutional health", delta_color="off")
-c6.metric("Timeline", f"Q{q} · Y{y}", f"{ss.qtr} quarters", delta_color="off")
+c5.metric("Timeline", f"Q{q} · Y{y}", f"{ss.qtr} quarters", delta_color="off")
 
 st.divider()
 left, right = st.columns([2, 1])

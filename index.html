@@ -23,9 +23,8 @@
   .panel{background:linear-gradient(180deg,var(--panel),var(--panel2));border:1px solid var(--line);
     border-radius:14px;padding:18px}
   .panel h2{font-size:13px;text-transform:uppercase;letter-spacing:.8px;color:var(--muted);margin:0 0 12px}
-  .stats{display:grid;grid-template-columns:repeat(5,1fr);gap:12px}
-  @media(max-width:820px){.stats{grid-template-columns:repeat(3,1fr)}}
-  @media(max-width:520px){.stats{grid-template-columns:repeat(2,1fr)}}
+  .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+  @media(max-width:680px){.stats{grid-template-columns:repeat(2,1fr)}}
   .stat{background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
   .stat .label{font-size:11px;text-transform:uppercase;letter-spacing:.6px;color:var(--muted)}
   .stat .val{font-size:26px;font-weight:650;margin-top:4px;font-variant-numeric:tabular-nums}
@@ -87,7 +86,6 @@
     <div class="stat"><div class="label">Unemployment</div><div class="val" id="s-une">4.5%</div><div class="tgt">natural 4.5%</div></div>
     <div class="stat"><div class="label">GDP Growth</div><div class="val" id="s-gdp">2.0%</div><div class="tgt">potential 2.0%</div></div>
     <div class="stat"><div class="label">Fed Funds</div><div class="val" id="s-rate">2.5%</div><div class="tgt">neutral ≈2.5%</div></div>
-    <div class="stat"><div class="label">Fed Credibility</div><div class="val" id="s-cred">100</div><div class="tgt">institutional health</div></div>
   </div>
 
   <div class="grid">
@@ -342,7 +340,6 @@ function render(){
   $("s-gdp").textContent=st.gdp.toFixed(1)+"%"; $("s-gdp").style.color=st.gdp>0.5?"var(--good)":st.gdp>-0.5?"var(--warn)":"var(--bad)";
   $("s-rate").textContent=st.rate.toFixed(2)+"%"; $("s-rate").style.color="var(--warn)";
   const cr=Math.round(st.cred==null?100:st.cred);
-  $("s-cred").textContent=cr; $("s-cred").style.color=cr>=80?"var(--good)":cr>=55?"var(--warn)":"var(--bad)";
   const h=health(st), [g,c]=gradeFor(h);
   $("score").textContent=h; $("grade").textContent=g; $("grade").style.color=c; $("score").style.color=c;
   const [gc,cc]=gradeFor(cr);
