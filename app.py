@@ -26,7 +26,7 @@ EVENTS = [
     dict(name="Fiscal stimulus", desc="Congress passes a spending package. Demand gets a jolt.", supply=0, demand=+1.2, p=0.09),
     dict(name="Supply chain snarl", desc="Shipping bottlenecks push goods prices up.", supply=+1.1, demand=-0.2, p=0.10),
     dict(name="Currency strength", desc="A strong dollar makes imports cheap, easing inflation.", supply=-0.8, demand=-0.3, p=0.08),
-    dict(name="Quiet quarter", desc="No major headlines. The economy drifts on its own momentum.", supply=0, demand=0, p=0.16),
+    dict(name="Quiet quarter", desc="No major headlines. The economy drifts on its own momentum.", supply=0, demand=0, p=0.25),
 ]
 
 
@@ -172,12 +172,10 @@ with right:
         else:
             st.info("**Calm waters** — no major shock expected next quarter.")
 
-    b1, b2, b3 = st.columns(3)
+    b1, b2 = st.columns(2)
     if b1.button("Advance ▶", type="primary", disabled=done, use_container_width=True):
         advance(rate); st.rerun()
-    if b2.button("Hold rate", disabled=done, use_container_width=True):
-        advance(float(s["rate"])); st.rerun()
-    if b3.button("New game", use_container_width=True):
+    if b2.button("New game", use_container_width=True):
         new_game(); st.rerun()
 
     st.subheader("Mandate score")

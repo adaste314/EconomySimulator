@@ -110,8 +110,7 @@
         <div id="eventBox"></div>
         <button class="primary" id="advance" style="margin-top:14px">Advance One Quarter ▶</button>
         <div class="row">
-          <button id="hold">Hold Rate</button>
-          <button id="reset">New Game</button>
+          <button id="reset" style="flex:1">New Game</button>
         </div>
       </div>
 
@@ -174,7 +173,7 @@ const EVENTS = [
   {name:"Fiscal stimulus", desc:"Congress passes a spending package. Demand gets a jolt.", supply:0, demand:+1.2, p:0.09},
   {name:"Supply chain snarl", desc:"Shipping bottlenecks push goods prices up.", supply:+1.1, demand:-0.2, p:0.10},
   {name:"Currency strength", desc:"A strong dollar makes imports cheap, easing inflation.", supply:-0.8, demand:-0.3, p:0.08},
-  {name:"Quiet quarter", desc:"No major headlines. The economy drifts on its own momentum.", supply:0, demand:0, p:0.16}
+  {name:"Quiet quarter", desc:"No major headlines. The economy drifts on its own momentum.", supply:0, demand:0, p:0.25}
 ];
 function rollEvent(){
   let r=Math.random(), acc=0, pick=EVENTS[EVENTS.length-1];
@@ -323,7 +322,6 @@ function endGame(){
   $("overlay").style.display="flex";
 }
 $("advance").addEventListener("click",advance);
-$("hold").addEventListener("click",()=>{rateEl.value=st.rate;syncRate();advance();});
 $("reset").addEventListener("click",()=>{ $("overlay").style.display="none"; fresh(); });
 $("playAgain").addEventListener("click",()=>{ $("overlay").style.display="none"; fresh(); });
 window.addEventListener("resize",drawChart);
