@@ -23,8 +23,9 @@
   .panel{background:linear-gradient(180deg,var(--panel),var(--panel2));border:1px solid var(--line);
     border-radius:14px;padding:18px}
   .panel h2{font-size:13px;text-transform:uppercase;letter-spacing:.8px;color:var(--muted);margin:0 0 12px}
-  .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
-  @media(max-width:680px){.stats{grid-template-columns:repeat(2,1fr)}}
+  .stats{display:grid;grid-template-columns:repeat(5,1fr);gap:12px}
+  @media(max-width:820px){.stats{grid-template-columns:repeat(3,1fr)}}
+  @media(max-width:520px){.stats{grid-template-columns:repeat(2,1fr)}}
   .stat{background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
   .stat .label{font-size:11px;text-transform:uppercase;letter-spacing:.6px;color:var(--muted)}
   .stat .val{font-size:26px;font-weight:650;margin-top:4px;font-variant-numeric:tabular-nums}
@@ -86,6 +87,7 @@
     <div class="stat"><div class="label">Unemployment</div><div class="val" id="s-une">4.5%</div><div class="tgt">natural 4.5%</div></div>
     <div class="stat"><div class="label">GDP Growth</div><div class="val" id="s-gdp">2.0%</div><div class="tgt">potential 2.0%</div></div>
     <div class="stat"><div class="label">Fed Funds</div><div class="val" id="s-rate">2.5%</div><div class="tgt">neutral ≈2.5%</div></div>
+    <div class="stat"><div class="label">Fed Credibility</div><div class="val" id="s-cred">100</div><div class="tgt">institutional health</div></div>
   </div>
 
   <div class="grid">
@@ -146,12 +148,27 @@
       </div>
 
       <div class="panel">
-        <h2>Mandate Score</h2>
-        <div style="display:flex;align-items:center;justify-content:space-between">
-          <div><div class="score" id="score">100</div><div class="sub">health index (100 = perfect)</div></div>
-          <div class="grade" id="grade" style="color:var(--good)">A</div>
+        <h2>Scorecard — optimize both</h2>
+        <div style="display:flex;gap:14px">
+          <div style="flex:1">
+            <div class="sub" style="margin-bottom:2px">Economic health</div>
+            <div style="display:flex;align-items:center;justify-content:space-between">
+              <div class="score" id="score">100</div>
+              <div class="grade" id="grade" style="font-size:38px;color:var(--good)">A</div>
+            </div>
+            <div class="sub" style="font-size:11px">dual mandate</div>
+          </div>
+          <div style="width:1px;background:var(--line)"></div>
+          <div style="flex:1">
+            <div class="sub" style="margin-bottom:2px">Fed credibility</div>
+            <div style="display:flex;align-items:center;justify-content:space-between">
+              <div class="score" id="credScore">100</div>
+              <div class="grade" id="credGrade" style="font-size:38px;color:var(--good)">A</div>
+            </div>
+            <div class="sub" style="font-size:11px">policy space &amp; risk</div>
+          </div>
         </div>
-        <div class="mini">Score falls as inflation drifts from 2% and unemployment from 4.5%. Keep both near target to stay in the A range.</div>
+        <div class="mini">Easy money can flatter the economy while quietly draining credibility — near-zero rates (no policy space), negative real rates (asset froth), heavy QE/QT, and un-anchored expectations all erode it. Your final grade averages both.</div>
       </div>
     </div>
   </div>
@@ -181,7 +198,9 @@
 const P = {
   piStar:2.0, uStar:4.5, potential:2.0, rNeutral:0.5, // neutral real rate
   isPersist:0.72, isRate:0.45, okun:0.5, phillips:0.45,
-  expAnchor:0.20, reanchor:0.20, qeImpact:0.012
+  expAnchor:0.20, reanchor:0.20, qeImpact:0.012,
+  // Fed-credibility erosion weights (the second objective)
+  credHeal:1.5, credFroth:1.5, credSpace:1.2, credBS:3.0, credDrift:1.5, spaceFloor:1.5
 };
 const GUIDANCE = {Dovish:0.3, Neutral:1.0, Hawkish:2.2}; // multiplier on expectation re-anchoring
 const AUTO_CAP = 60, HEALTH_FLOOR = 72;
@@ -190,7 +209,7 @@ let guideLabel = "Neutral", finalized = false;
 let st, hist, qtr, pendingEvent;
 
 function fresh(){
-  st = { inf:2.0, une:4.5, gdp:2.0, rate:2.5, qe:0, guide:1.0, gap:0.0, expInf:2.0 };
+  st = { inf:2.0, une:4.5, gdp:2.0, rate:2.5, qe:0, guide:1.0, gap:0.0, expInf:2.0, cred:100 };
   hist = [{...st}];
   qtr = 0;
   pendingEvent = null;
@@ -226,6 +245,18 @@ function rollEvent(){
                           demand:pick.demand + (Math.random()-0.5)*0.4};
 }
 
+/* Fed credibility stock (0-100): erodes under reckless policy, heals under prudent
+   neutral policy. The cost that the dual-mandate health score ignores. */
+function credibility(prev, rate, qe, expInf){
+  const real = rate - expInf;
+  const froth = Math.max(0, P.rNeutral - real);        // negative real rate → bubble froth
+  const lowspace = Math.max(0, P.spaceFloor - rate);   // near the zero bound → no ammunition
+  const bsrisk = Math.abs(qe)/100;                     // balance-sheet distortion
+  const drift = Math.abs(expInf - P.piStar);           // expectations un-anchored
+  const erosion = P.credFroth*froth + P.credSpace*lowspace + P.credBS*bsrisk + P.credDrift*drift;
+  return Math.max(0, Math.min(100, prev + P.credHeal - erosion));
+}
+
 function step(){
   const ev = pendingEvent;
   const realRate = st.rate - st.expInf;
@@ -242,10 +273,12 @@ function step(){
   // Adaptive expectations, re-anchored toward target — guidance scales the anchoring strength
   const guide = st.guide || 1.0;
   let expInf = st.expInf + P.expAnchor*(inf - st.expInf) + guide*P.reanchor*(P.piStar - st.expInf);
+  const cred = credibility(st.cred==null?100:st.cred, st.rate, st.qe||0, expInf);
 
   st = {
     inf:round(inf), une:round(Math.max(0.5,une)), gdp:round(gdp),
-    rate:st.rate, qe:st.qe, guide:st.guide, gap:round(gap), expInf:round(expInf)
+    rate:st.rate, qe:st.qe, guide:st.guide, gap:round(gap), expInf:round(expInf),
+    cred:Math.round(cred*10)/10
   };
   hist.push({...st});
   qtr++;
@@ -254,6 +287,7 @@ function step(){
 /* Why an auto-run should pause and hand control back (or null to keep going). */
 function stopReason(){
   if(health(st) < HEALTH_FLOOR) return "the economy is struggling";
+  if((st.cred==null?100:st.cred) < 60) return `Fed credibility is slipping (${Math.round(st.cred)}/100)`;
   if(st.inf < 0.5 || st.inf > 4.0) return `inflation left the comfort band (${st.inf.toFixed(1)}%)`;
   if(st.une < 3.0 || st.une > 6.5) return `unemployment left the comfort band (${st.une.toFixed(1)}%)`;
   const e = pendingEvent;
@@ -307,8 +341,13 @@ function render(){
   $("s-une").textContent=st.une.toFixed(1)+"%"; $("s-une").style.color=colorFor(st.une,4.5,1.2);
   $("s-gdp").textContent=st.gdp.toFixed(1)+"%"; $("s-gdp").style.color=st.gdp>0.5?"var(--good)":st.gdp>-0.5?"var(--warn)":"var(--bad)";
   $("s-rate").textContent=st.rate.toFixed(2)+"%"; $("s-rate").style.color="var(--warn)";
+  const cr=Math.round(st.cred==null?100:st.cred);
+  $("s-cred").textContent=cr; $("s-cred").style.color=cr>=80?"var(--good)":cr>=55?"var(--warn)":"var(--bad)";
   const h=health(st), [g,c]=gradeFor(h);
   $("score").textContent=h; $("grade").textContent=g; $("grade").style.color=c; $("score").style.color=c;
+  const [gc,cc]=gradeFor(cr);
+  $("credScore").textContent=cr; $("credScore").style.color=cc;
+  $("credGrade").textContent=gc; $("credGrade").style.color=cc;
   // event box
   const ev=pendingEvent;
   if(ev && ev.name!=="Quiet quarter"){
@@ -388,18 +427,22 @@ function advance(){
 function finalize(){
   if(qtr===0 || finalized) return;
   finalized=true;
-  const scores=hist.slice(1).map(health);
-  const avg=Math.round(scores.reduce((a,b)=>a+b,0)/scores.length);
-  const [g,c]=gradeFor(avg);
+  const rows=hist.slice(1);
+  const econAvg=Math.round(rows.map(health).reduce((a,b)=>a+b,0)/rows.length);
+  const credAvg=Math.round(rows.map(x=>x.cred==null?100:x.cred).reduce((a,b)=>a+b,0)/rows.length);
+  const overall=Math.round((econAvg+credAvg)/2);
+  const [g,c]=gradeFor(overall);
+  const [ge]=gradeFor(econAvg), [gc]=gradeFor(credAvg);
   const yrs=(qtr/4).toFixed(1);
-  $("finalScore").textContent=avg; $("finalScore").style.color=c;
+  $("finalScore").textContent=overall; $("finalScore").style.color=c;
   $("finalGrade").textContent=g; $("finalGrade").style.color=c;
-  $("finalSub").textContent=`average health over ${qtr} quarters (${yrs} years)`;
-  $("finalMsg").textContent = avg>=90?"History will remember you as a master central banker.":
-    avg>=80?"A steady hand. The dual mandate was largely met.":
-    avg>=68?"A serviceable tenure with some turbulence.":
-    avg>=55?"Bumpy. Markets questioned your credibility.":
-    "Stagflation and chaos. The board is... concerned.";
+  $("finalSub").innerHTML=`overall over ${qtr} quarters (${yrs} years)<br>`+
+    `<span style="color:var(--ink)">Economy ${econAvg} (${ge}) &nbsp;·&nbsp; Fed credibility ${credAvg} (${gc})</span>`;
+  $("finalMsg").textContent = overall>=90?"A masterclass — a strong economy AND a sound, credible Fed.":
+    overall>=80?"A steady hand across both mandates and institutional health.":
+    overall>=68?"Serviceable, but you traded off one objective for the other.":
+    overall>=55?"Markets questioned your credibility.":
+    "Chaos — the economy or the Fed's standing (or both) came apart.";
   $("overlay").style.display="flex";
 }
 $("advance").addEventListener("click",advance);

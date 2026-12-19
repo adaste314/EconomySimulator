@@ -53,10 +53,20 @@ strong, visible impact while staying dynamically stable (the system's dominant e
 - **Adaptive expectations** — expected inflation chases realized inflation and re-anchors
   toward 2%; forward guidance scales how strongly it re-anchors.
 
-## Scoring
-A health index of 0–100: starts at 100 and falls with the square of how far inflation drifts
-from 2% and unemployment from 4.5%. Your grade (A–F) is the average health across every
-quarter you played.
+## Two objectives — optimize both
+There are **two** scores, and your final grade averages them:
+
+- **Economic health (0–100)** — the dual mandate. Starts at 100 and falls with the square of
+  how far inflation drifts from 2% and unemployment from 4.5%.
+- **Fed credibility (0–100)** — the Fed's institutional health, i.e. the cost easy money
+  hides. Prudent neutral policy holds it at 100; it erodes with **near-zero rates** (no policy
+  space), **negative real rates** (asset froth), **heavy QE/QT** (balance-sheet risk), and
+  **un-anchored inflation expectations**.
+
+The tension is real: cheap money can flatter the economy (low unemployment, decent growth)
+for a while, but it quietly drains credibility — and to fight a recession you must ease,
+sacrificing credibility, then normalize to rebuild it. Chasing a high economic score alone
+will tank your overall grade.
 
 ## Tips
 - Watch the **real rate** readout — that's what actually moves the economy.

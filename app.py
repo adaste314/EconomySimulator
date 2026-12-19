@@ -19,7 +19,10 @@ import streamlit as st
 # large but bounded response instead of an explosive spiral over long holds.
 P = dict(piStar=2.0, uStar=4.5, potential=2.0, rNeutral=0.5,
          isPersist=0.72, isRate=0.45, okun=0.5, phillips=0.45,
-         expAnchor=0.20, reanchor=0.20, qeImpact=0.012)
+         expAnchor=0.20, reanchor=0.20, qeImpact=0.012,
+         # Fed-credibility erosion weights (the second objective)
+         credHeal=1.5, credFroth=1.5, credSpace=1.2, credBS=3.0, credDrift=1.5,
+         spaceFloor=1.5)  # nominal rate below this starts losing policy space
 GUIDANCE = {"Dovish": 0.3, "Neutral": 1.0, "Hawkish": 2.2}   # multiplier on expectation re-anchoring
 DIST = {"1 quarter": 1, "1 year": 4, "5 years": 20, "Until trouble ⚠": "auto"}
 AUTO_CAP = 60          # max quarters a single auto-run will advance
@@ -30,6 +33,8 @@ def stop_reason(state, next_event):
     """Why an auto-run should pause and hand control back to the player (or None)."""
     if health(state) < HEALTH_FLOOR:
         return "the economy is struggling"
+    if state.get("cred", 100) < 60:
+        return f"Fed credibility is slipping ({state['cred']:.0f}/100)"
     if not (0.5 <= state["inf"] <= 4.0):
         return f"inflation left the comfort band ({state['inf']:.1f}%)"
     if not (3.0 <= state["une"] <= 6.5):
@@ -64,6 +69,19 @@ def roll_event():
                 demand=pick["demand"] + (random.random() - 0.5) * 0.4)
 
 
+def credibility(prev, rate, qe, exp_inf):
+    """The Fed's institutional-health stock (0-100). Erodes under reckless policy, heals
+    under prudent neutral policy. This is the cost that the dual-mandate score ignores."""
+    real = rate - exp_inf
+    froth = max(0.0, P["rNeutral"] - real)          # negative real rate → bubble froth
+    lowspace = max(0.0, P["spaceFloor"] - rate)     # near the zero bound → no ammunition
+    bsrisk = abs(qe) / 100.0                         # balance-sheet distortion (QE or QT)
+    drift = abs(exp_inf - P["piStar"])              # inflation expectations un-anchored
+    erosion = (P["credFroth"]*froth + P["credSpace"]*lowspace
+               + P["credBS"]*bsrisk + P["credDrift"]*drift)
+    return max(0.0, min(100.0, prev + P["credHeal"] - erosion))
+
+
 def step(state, ev):
     """Advance one quarter. Reads policy levers (rate, qe, guide) from the state."""
     real_rate = state["rate"] - state["expInf"]
@@ -77,9 +95,10 @@ def step(state, ev):
     guide = state.get("guide", 1.0)                            # forward-guidance credibility
     exp_inf = (state["expInf"] + P["expAnchor"] * (inf - state["expInf"])
                + guide * P["reanchor"] * (P["piStar"] - state["expInf"]))
+    cred = credibility(state.get("cred", 100.0), state["rate"], state.get("qe", 0.0), exp_inf)
     return dict(inf=round(inf, 2), une=round(max(0.5, une), 2), gdp=round(gdp, 2),
                 rate=state["rate"], qe=state.get("qe", 0.0), guide=guide,
-                gap=round(gap, 2), expInf=round(exp_inf, 2))
+                gap=round(gap, 2), expInf=round(exp_inf, 2), cred=round(cred, 1))
 
 
 def health(s):
@@ -97,7 +116,7 @@ def grade_for(v):
 
 # ----------------------------- session state -----------------------------
 def new_game():
-    s0 = dict(inf=2.0, une=4.5, gdp=2.0, rate=2.5, qe=0.0, guide=1.0, gap=0.0, expInf=2.0)
+    s0 = dict(inf=2.0, une=4.5, gdp=2.0, rate=2.5, qe=0.0, guide=1.0, gap=0.0, expInf=2.0, cred=100.0)
     st.session_state.state = s0
     st.session_state.hist = [dict(s0)]
     st.session_state.qtr = 0
@@ -152,12 +171,14 @@ s = ss.state
 q, y = (ss.qtr % 4) + 1, ss.qtr // 4 + 1
 fin = ss.finalized
 
-c1, c2, c3, c4, c5 = st.columns(5)
+c1, c2, c3, c4, c5, c6 = st.columns(6)
 c1.metric("Inflation", f"{s['inf']:.1f}%", f"{s['inf']-2:+.1f} vs 2% target", delta_color="inverse")
 c2.metric("Unemployment", f"{s['une']:.1f}%", f"{s['une']-4.5:+.1f} vs 4.5% natural", delta_color="inverse")
 c3.metric("GDP Growth", f"{s['gdp']:.1f}%", f"{s['gdp']-2:+.1f} vs 2% potential")
 c4.metric("Fed Funds", f"{s['rate']:.2f}%", "neutral ≈ 2.5%", delta_color="off")
-c5.metric("Timeline", f"Q{q} · Y{y}", f"{ss.qtr} quarters elapsed", delta_color="off")
+c5.metric("Fed Credibility", f"{s.get('cred', 100):.0f}/100",
+          "institutional health", delta_color="off")
+c6.metric("Timeline", f"Q{q} · Y{y}", f"{ss.qtr} quarters", delta_color="off")
 
 st.divider()
 left, right = st.columns([2, 1])
@@ -227,27 +248,39 @@ with right:
         if st.button("🔄 New game", type="primary", use_container_width=True):
             new_game(); st.rerun()
 
-    st.subheader("Mandate score")
-    h = health(s)
-    g, col = grade_for(h)
-    m1, m2 = st.columns([2, 1])
-    m1.metric("Current health", f"{h}/100", "100 = perfect", delta_color="off")
-    m2.markdown(f"<div style='text-align:center;font-size:52px;font-weight:800;color:{col}'>{g}</div>",
-                unsafe_allow_html=True)
+    st.subheader("Scorecard")
+    h = health(s); cr = round(s.get("cred", 100))
+    gh, hc = grade_for(h); gc, cc = grade_for(cr)
+    sc1, sc2 = st.columns(2)
+    sc1.metric("Economic health", f"{h}/100", "dual mandate", delta_color="off")
+    sc1.markdown(f"<div style='font-size:34px;font-weight:800;color:{hc};margin-top:-6px'>{gh}</div>",
+                 unsafe_allow_html=True)
+    sc2.metric("Fed credibility", f"{cr}/100", "policy space & risk", delta_color="off")
+    sc2.markdown(f"<div style='font-size:34px;font-weight:800;color:{cc};margin-top:-6px'>{gc}</div>",
+                 unsafe_allow_html=True)
+    st.caption("Optimize **both**. Easy money flatters the economy while quietly draining the "
+               "Fed's credibility — near-zero rates (no policy space), negative real rates "
+               "(asset froth), heavy QE/QT, and un-anchored expectations all erode it.")
 
 # ---------- finalized results ----------
 if fin and ss.qtr > 0:
-    scores = [health(x) for x in ss.hist[1:]]
-    avg = round(sum(scores) / len(scores))
-    g, col = grade_for(avg)
+    rows = ss.hist[1:]
+    econ_avg = round(sum(health(x) for x in rows) / len(rows))
+    cred_avg = round(sum(x.get("cred", 100) for x in rows) / len(rows))
+    overall = round((econ_avg + cred_avg) / 2)
+    g, col = grade_for(overall)
+    ge, _ = grade_for(econ_avg); gc2, _ = grade_for(cred_avg)
     yrs = ss.qtr / 4
-    msg = ("History will remember you as a master central banker." if avg >= 90 else
-           "A steady hand. The dual mandate was largely met." if avg >= 80 else
-           "A serviceable tenure with some turbulence." if avg >= 68 else
-           "Bumpy. Markets questioned your credibility." if avg >= 55 else
-           "Stagflation and chaos. The board is... concerned.")
+    msg = ("A masterclass — a strong economy AND a sound, credible Fed." if overall >= 90 else
+           "A steady hand across both mandates and institutional health." if overall >= 80 else
+           "Serviceable, but you traded off one objective for the other." if overall >= 68 else
+           "Markets questioned your credibility." if overall >= 55 else
+           "Chaos — the economy or the Fed's standing (or both) came apart.")
     st.divider()
-    st.markdown(f"## 🏁 Tenure finalized — Grade "
-                f"<span style='color:{col}'>{g}</span> · average health **{avg}/100** "
+    st.markdown(f"## 🏁 Tenure finalized — Overall grade "
+                f"<span style='color:{col}'>{g}</span> ({overall}/100) "
                 f"over **{ss.qtr} quarters ({yrs:.1f} years)**", unsafe_allow_html=True)
+    f1, f2 = st.columns(2)
+    f1.metric("Avg economic health", f"{econ_avg}/100 · {ge}")
+    f2.metric("Avg Fed credibility", f"{cred_avg}/100 · {gc2}")
     st.write(msg)

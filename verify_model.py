@@ -14,6 +14,7 @@ _g = {}
 exec(_src, _g)
 P = _g["P"]; EVENTS = _g["EVENTS"]; step = _g["step"]; health = _g["health"]
 grade_for = _g["grade_for"]; GUIDANCE = _g["GUIDANCE"]; DIST = _g["DIST"]
+credibility = _g["credibility"]
 
 PASS, FAIL = "PASS", "FAIL"
 results = []
@@ -26,7 +27,7 @@ def no_noise():
     random.random = lambda: 0.5            # makes every (random()-0.5) term exactly 0
 
 def base_state(**kw):
-    s = dict(inf=2.0, une=4.5, gdp=2.0, rate=2.5, qe=0.0, guide=1.0, gap=0.0, expInf=2.0)
+    s = dict(inf=2.0, une=4.5, gdp=2.0, rate=2.5, qe=0.0, guide=1.0, gap=0.0, expInf=2.0, cred=100.0)
     s.update(kw); return s
 
 print("=" * 68)
@@ -138,7 +139,37 @@ check("grades monotonic in score",
       sorted(list("FDCBA").index(grade_for(v)[0]) for v in range(0, 101)))
 
 print("\n" + "=" * 68)
-print("6. BOUNDS OVER MANY RANDOM PLAYTHROUGHS (all 3 levers randomized)")
+print("6. FED CREDIBILITY (the second objective)")
+print("=" * 68)
+no_noise()
+check("prudent neutral policy holds credibility at 100",
+      credibility(100.0, 2.5, 0.0, 2.0) == 100.0)
+s = base_state()
+for _ in range(40):
+    s = step({**s, "rate": 2.5}, ZERO)
+check("credibility stays at 100 over 40q of prudent neutral play", s["cred"] == 100.0, f"cred={s['cred']}")
+# erosion channels (each should pull credibility below the +heal baseline)
+base_c = 100.0
+check("near-zero rate erodes credibility (lost policy space)",
+      credibility(base_c, 0.0, 0.0, 2.0) < base_c)
+check("negative real rate erodes credibility (asset froth)",
+      credibility(base_c, 1.0, 0.0, 3.0) < base_c)              # real = -2
+check("heavy QE erodes credibility (balance-sheet risk)",
+      credibility(base_c, 2.5, 100.0, 2.0) < base_c)
+check("heavy QT also erodes credibility (abs balance sheet)",
+      credibility(base_c, 2.5, -100.0, 2.0) < base_c)
+check("un-anchored expectations erode credibility",
+      credibility(base_c, 2.5, 0.0, 5.0) < base_c)
+check("credibility clamped to [0,100]",
+      credibility(0.0, 0.0, 100.0, 8.0) >= 0.0 and credibility(100.0, 2.5, 0.0, 2.0) <= 100.0)
+# the headline tradeoff: easy money can keep jobs up short-term while draining credibility
+s = base_state()
+for _ in range(10):
+    s = step({**s, "rate": 0.0}, ZERO)                           # sustained ZIRP
+check("sustained ZIRP drains credibility well below 100", s["cred"] < 60, f"cred={s['cred']:.0f}")
+
+print("\n" + "=" * 68)
+print("7. BOUNDS OVER MANY RANDOM PLAYTHROUGHS (all 3 levers randomized)")
 print("=" * 68)
 import importlib, random as _rr
 importlib.reload(_rr)
@@ -154,7 +185,7 @@ def roll_event():
                         demand=e["demand"]+(_rr.random()-0.5)*0.4)
     return dict(name="q", desc="", supply=0.0, demand=0.0)
 
-finite = True; bad = 0; scores = []
+finite = True; bad = 0; credbad = 0; scores = []
 for _ in range(300):
     s = base_state()
     for _ in range(40):                                   # open-ended play, 40 quarters
@@ -166,10 +197,12 @@ for _ in range(300):
             finite = False
         h = health2(s); scores.append(h)
         if not (0 <= h <= 100): bad += 1
+        if not (0 <= s["cred"] <= 100): credbad += 1
         if s["une"] < 0: finite = False
 check("all state values stay finite across 300×40 random steps (3 levers)", finite)
 check("health always in [0,100] across ~12,000 observations", bad == 0,
       f"min={min(scores)} max={max(scores)}")
+check("credibility always in [0,100] across ~12,000 observations", credbad == 0)
 
 print("\n" + "=" * 68)
 total_ok = sum(results)
