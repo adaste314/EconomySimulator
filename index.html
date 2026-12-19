@@ -43,6 +43,14 @@
   .primary:hover{filter:brightness(1.08)}
   .row{display:flex;gap:10px;margin-top:10px}
   .row button{flex:1}
+  .seg{display:flex;background:var(--panel2);border:1px solid var(--line);border-radius:9px;overflow:hidden}
+  .seg button{flex:1;border:none;border-radius:0;background:none;color:var(--ink);padding:9px;font-size:13px}
+  .seg button.on{background:var(--accent);color:#06101f;font-weight:650}
+  .seg button:hover:not(.on){background:rgba(91,140,255,.12)}
+  .select{background:var(--panel2);border:1px solid var(--line);color:var(--ink);border-radius:10px;
+    padding:0 12px;font:inherit;flex:1;cursor:pointer;height:46px}
+  .select:hover{border-color:var(--accent)}
+  .ctl-label{font-size:12px;color:var(--muted);margin-bottom:4px;display:flex;justify-content:space-between}
   .event{background:var(--panel2);border:1px solid var(--line);
     border-radius:10px;padding:12px 14px;margin-top:12px;font-size:13.5px}
   .event b{color:var(--warn)}
@@ -100,17 +108,40 @@
 
     <div style="display:flex;flex-direction:column;gap:18px">
       <div class="panel">
-        <h2>Set the Federal Funds Rate</h2>
+        <h2>Policy Toolkit</h2>
         <div class="control">
+          <div class="ctl-label"><span>Federal funds rate</span></div>
           <div class="rateval"><span id="rateDisp">2.50</span><small>%</small></div>
           <input type="range" id="rate" min="0" max="12" step="0.25" value="2.5" />
           <div class="rng-labels"><span>0%</span><span>6%</span><span>12%</span></div>
           <div class="mini" id="realrate"></div>
         </div>
+        <div class="control" style="margin-top:16px">
+          <div class="ctl-label"><span>Balance sheet &nbsp;·&nbsp; QT ◄ 0 ► QE</span><b id="qeDisp" style="color:var(--ink)">0</b></div>
+          <input type="range" id="qe" min="-100" max="100" step="10" value="0" />
+          <div class="rng-labels"><span>Tighten</span><span>Ease</span></div>
+        </div>
+        <div class="control" style="margin-top:16px">
+          <div class="ctl-label"><span>Forward guidance</span></div>
+          <div class="seg" id="guideSeg">
+            <button data-g="Dovish">Dovish</button>
+            <button data-g="Neutral" class="on">Neutral</button>
+            <button data-g="Hawkish">Hawkish</button>
+          </div>
+        </div>
         <div id="eventBox"></div>
-        <button class="primary" id="advance" style="margin-top:14px">Advance One Quarter ▶</button>
         <div class="row">
-          <button id="reset" style="flex:1">New Game</button>
+          <select id="dist" class="select">
+            <option value="1">Advance 1 quarter</option>
+            <option value="4">Advance 1 year</option>
+            <option value="20">Advance 5 years</option>
+            <option value="auto">Advance until trouble ⚠</option>
+          </select>
+          <button class="primary" id="advance" style="flex:0 0 auto">Advance ▶</button>
+        </div>
+        <div class="mini" id="pauseMsg" style="color:var(--warn);display:none"></div>
+        <div class="row">
+          <button id="finalize" style="flex:1">🏁 Finalize Tenure</button>
         </div>
       </div>
 
@@ -128,11 +159,11 @@
 
 <div class="overlay" id="overlay"><div class="panel card">
   <div class="grade" id="finalGrade" style="color:var(--good)">A</div>
-  <h2 style="color:var(--ink);font-size:20px;text-transform:none;letter-spacing:0">Term Complete</h2>
+  <h2 style="color:var(--ink);font-size:20px;text-transform:none;letter-spacing:0">Tenure Finalized</h2>
   <p id="finalMsg" class="sub" style="font-size:15px"></p>
   <div class="score" id="finalScore">0</div>
-  <div class="sub">average health over your term</div>
-  <button class="primary" id="playAgain" style="margin-top:18px">Serve Another Term</button>
+  <div class="sub" id="finalSub">average health over your tenure</div>
+  <button class="primary" id="playAgain" style="margin-top:18px">New Game</button>
 </div></div>
 
 <script>
@@ -144,19 +175,31 @@
    - Adaptive expectations with a slow anchor toward target.
    Everything is in percentage points. Tuned for playability, not forecasting.
 */
+// Tuned for strong, visible policy impact while staying dynamically stable: the
+// (gap, expInf) system's dominant eigenvalue is ~0.97, so a sustained rate gives a
+// large but bounded response rather than an explosive spiral over long holds.
 const P = {
   piStar:2.0, uStar:4.5, potential:2.0, rNeutral:0.5, // neutral real rate
-  isPersist:0.72, isRate:0.33, okun:0.5, phillips:0.42, expAnchor:0.22
+  isPersist:0.72, isRate:0.45, okun:0.5, phillips:0.45,
+  expAnchor:0.20, reanchor:0.20, qeImpact:0.012
 };
+const GUIDANCE = {Dovish:0.3, Neutral:1.0, Hawkish:2.2}; // multiplier on expectation re-anchoring
+const AUTO_CAP = 60, HEALTH_FLOOR = 72;
+let guideLabel = "Neutral", finalized = false;
 
 let st, hist, qtr, pendingEvent;
 
 function fresh(){
-  st = { inf:2.0, une:4.5, gdp:2.0, rate:2.5, gap:0.0, expInf:2.0 };
+  st = { inf:2.0, une:4.5, gdp:2.0, rate:2.5, qe:0, guide:1.0, gap:0.0, expInf:2.0 };
   hist = [{...st}];
   qtr = 0;
   pendingEvent = null;
+  finalized = false;
   rateEl.value = 2.5;
+  $("qe").value = 0;
+  guideLabel = "Neutral";
+  $("pauseMsg").style.display = "none";
+  updateGuideSeg();
   rollEvent();
   syncRate();
   render();
@@ -186,24 +229,36 @@ function rollEvent(){
 function step(){
   const ev = pendingEvent;
   const realRate = st.rate - st.expInf;
-  const realGap = realRate - P.rNeutral;           // how restrictive policy is
+  const realGap = realRate - P.rNeutral;           // how restrictive rate policy is
+  const qePush = P.qeImpact * (st.qe || 0);        // QE(+)/QT(-) demand push
   // IS: next output gap
-  let gap = P.isPersist*st.gap - P.isRate*realGap + ev.demand + (Math.random()-0.5)*0.4;
+  let gap = P.isPersist*st.gap - P.isRate*realGap + qePush + ev.demand + (Math.random()-0.5)*0.4;
   // Phillips: inflation from expectations + slack + supply shock
   let inf = st.expInf + P.phillips*st.gap + ev.supply + (Math.random()-0.5)*0.3;
   // Okun: unemployment from the gap
   let une = P.uStar - P.okun*gap;
   // GDP growth = potential + change in the gap
   let gdp = P.potential + (gap - st.gap);
-  // Update adaptive expectations, slowly re-anchored toward target
-  let expInf = st.expInf + P.expAnchor*(inf - st.expInf) + 0.05*(P.piStar - st.expInf);
+  // Adaptive expectations, re-anchored toward target — guidance scales the anchoring strength
+  const guide = st.guide || 1.0;
+  let expInf = st.expInf + P.expAnchor*(inf - st.expInf) + guide*P.reanchor*(P.piStar - st.expInf);
 
   st = {
     inf:round(inf), une:round(Math.max(0.5,une)), gdp:round(gdp),
-    rate:st.rate, gap:round(gap), expInf:round(expInf)
+    rate:st.rate, qe:st.qe, guide:st.guide, gap:round(gap), expInf:round(expInf)
   };
   hist.push({...st});
   qtr++;
+}
+
+/* Why an auto-run should pause and hand control back (or null to keep going). */
+function stopReason(){
+  if(health(st) < HEALTH_FLOOR) return "the economy is struggling";
+  if(st.inf < 0.5 || st.inf > 4.0) return `inflation left the comfort band (${st.inf.toFixed(1)}%)`;
+  if(st.une < 3.0 || st.une > 6.5) return `unemployment left the comfort band (${st.une.toFixed(1)}%)`;
+  const e = pendingEvent;
+  if(e.name!=="Quiet quarter" && (e.supply>=0.8 || e.demand<=-0.8)) return `a major shock is pending — ${e.name}`;
+  return null;
 }
 
 function round(x){return Math.round(x*100)/100}
@@ -222,7 +277,6 @@ function gradeFor(v){
 /* ===================== DOM / render ===================== */
 const $=id=>document.getElementById(id);
 const rateEl=$("rate");
-const TERM=24; // quarters = 6 years
 
 function syncRate(){
   const v=parseFloat(rateEl.value);
@@ -231,8 +285,17 @@ function syncRate(){
   $("realrate").innerHTML=`Real rate ≈ <b style="color:var(--ink)">${real.toFixed(2)}%</b> `+
     (real>P.rNeutral+0.4?"— restrictive, cooling demand":
      real<P.rNeutral-0.4?"— accommodative, stimulating demand":"— roughly neutral");
+  const qv=parseFloat($("qe").value);
+  $("qeDisp").textContent=(qv>0?"+":"")+qv+(qv>0?" (QE)":qv<0?" (QT)":"");
+}
+function updateGuideSeg(){
+  document.querySelectorAll("#guideSeg button").forEach(b=>b.classList.toggle("on",b.dataset.g===guideLabel));
 }
 rateEl.addEventListener("input",syncRate);
+$("qe").addEventListener("input",syncRate);
+document.querySelectorAll("#guideSeg button").forEach(b=>b.addEventListener("click",()=>{
+  if(finalized)return; guideLabel=b.dataset.g; updateGuideSeg();
+}));
 
 function colorFor(val,target,tol){
   const d=Math.abs(val-target);
@@ -265,13 +328,17 @@ function drawChart(){
   x.clearRect(0,0,w,h);
   const padL=38,padR=12,padT=14,padB=22;
   const plotW=w-padL-padR, plotH=h-padT-padB;
-  const lo=-3, hi=12; // y axis range (%)
+  // y axis range auto-expands to fit the data (defaults to -3..12)
+  let dmin=0, dmax=5;
+  hist.forEach(s=>["inf","une","gdp","rate"].forEach(k=>{dmin=Math.min(dmin,s[k]);dmax=Math.max(dmax,s[k]);}));
+  const lo=Math.min(-3, Math.floor(dmin/3)*3), hi=Math.max(12, Math.ceil(dmax/3)*3);
   const Y=v=>padT+plotH*(1-(v-lo)/(hi-lo));
-  const n=Math.max(hist.length,2);
-  const X=i=>padL+plotW*(i/(TERM));
-  // grid + axis
+  const span=Math.max(12, hist.length-1);   // grows as the open-ended game continues
+  const X=i=>padL+plotW*(i/span);
+  // grid + axis (step keeps ~6 gridlines regardless of range)
+  const stepv=Math.max(3, Math.ceil((hi-lo)/18)*3);
   x.strokeStyle="#1b2338"; x.fillStyle="#8792ab"; x.font="10px sans-serif"; x.lineWidth=1;
-  for(let v=lo;v<=hi;v+=3){
+  for(let v=lo;v<=hi;v+=stepv){
     x.beginPath();x.moveTo(padL,Y(v));x.lineTo(w-padR,Y(v));x.stroke();
     x.fillText(v+"%",4,Y(v)+3);
   }
@@ -295,34 +362,48 @@ function logLine(html){ const d=document.createElement("div"); d.innerHTML=html;
 
 /* ------- game flow ------- */
 function advance(){
-  if(qtr>=TERM) return;
-  st.rate=parseFloat(rateEl.value);
-  const before=pendingEvent;
-  step();
-  const h=health(st);
-  logLine(`<span class="q">Q${((qtr-1)%4)+1} Y${Math.floor((qtr-1)/4)+1}:</span> set rate <b style="color:var(--warn)">${st.rate.toFixed(2)}%</b>`+
-    (before.name!=="Quiet quarter"?` amid <b>${before.name}</b>`:``)+
-    `. → Inf ${st.inf.toFixed(1)}%, Unemp ${st.une.toFixed(1)}%, GDP ${st.gdp.toFixed(1)}% · health ${h}`);
-  rollEvent();
+  if(finalized) return;
+  const distVal=$("dist").value;
+  const auto = distVal==="auto";
+  const cap = auto ? AUTO_CAP : parseInt(distVal);
+  let pause=null;
+  for(let i=0;i<cap;i++){
+    st.rate=parseFloat(rateEl.value);
+    st.qe=parseFloat($("qe").value);
+    st.guide=GUIDANCE[guideLabel];
+    const before=pendingEvent;
+    step();
+    const h=health(st);
+    logLine(`<span class="q">Q${((qtr-1)%4)+1} Y${Math.floor((qtr-1)/4)+1}:</span> rate <b style="color:var(--warn)">${st.rate.toFixed(2)}%</b>`+
+      (before.name!=="Quiet quarter"?` amid <b>${before.name}</b>`:``)+
+      `. → Inf ${st.inf.toFixed(1)}%, Unemp ${st.une.toFixed(1)}%, GDP ${st.gdp.toFixed(1)}% · health ${h}`);
+    rollEvent();
+    if(auto){ const r=stopReason(); if(r){ pause=`Auto-run paused after ${i+1} quarter(s): ${r}.`; break; } }
+  }
   syncRate();
   render();
-  if(qtr>=TERM) endGame();
+  const pm=$("pauseMsg");
+  if(pause){ pm.textContent="⏸ "+pause; pm.style.display="block"; } else { pm.style.display="none"; }
 }
-function endGame(){
+function finalize(){
+  if(qtr===0 || finalized) return;
+  finalized=true;
   const scores=hist.slice(1).map(health);
   const avg=Math.round(scores.reduce((a,b)=>a+b,0)/scores.length);
   const [g,c]=gradeFor(avg);
+  const yrs=(qtr/4).toFixed(1);
   $("finalScore").textContent=avg; $("finalScore").style.color=c;
   $("finalGrade").textContent=g; $("finalGrade").style.color=c;
+  $("finalSub").textContent=`average health over ${qtr} quarters (${yrs} years)`;
   $("finalMsg").textContent = avg>=90?"History will remember you as a master central banker.":
     avg>=80?"A steady hand. The dual mandate was largely met.":
-    avg>=68?"A serviceable term with some turbulence.":
+    avg>=68?"A serviceable tenure with some turbulence.":
     avg>=55?"Bumpy. Markets questioned your credibility.":
     "Stagflation and chaos. The board is... concerned.";
   $("overlay").style.display="flex";
 }
 $("advance").addEventListener("click",advance);
-$("reset").addEventListener("click",()=>{ $("overlay").style.display="none"; fresh(); });
+$("finalize").addEventListener("click",finalize);
 $("playAgain").addEventListener("click",()=>{ $("overlay").style.display="none"; fresh(); });
 window.addEventListener("resize",drawChart);
 
