@@ -20,7 +20,7 @@ PASS, FAIL = "PASS", "FAIL"
 results = []
 def check(name, cond, detail=""):
     results.append(bool(cond))
-    print(f"  [{PASS if cond else FAIL}] {name}" + (f"  — {detail}" if detail else ""))
+    print(f"  [{PASS if cond else FAIL}] {name}" + (f"  ({detail})" if detail else ""))
 
 ZERO = dict(name="x", desc="", supply=0.0, demand=0.0)
 def no_noise():
@@ -95,7 +95,7 @@ check("adaptive expectations w/ guidance re-anchor match formula",
 check("unemployment floored at 0.5%", step(base_state(gap=20), ZERO)["une"] >= 0.5)
 
 print("\n" + "=" * 68)
-print("4. COMPARATIVE STATICS — each lever behaves like the real tool")
+print("4. COMPARATIVE STATICS: each lever behaves like the real tool")
 print("=" * 68)
 no_noise()
 b = base_state()

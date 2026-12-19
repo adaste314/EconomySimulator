@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>FED Simulator — Run the Economy</title>
+<title>FED Simulator</title>
 <style>
   :root{
     --bg:#0b0f1a; --panel:#121829; --panel2:#0f1422; --ink:#e8edf7; --muted:#8792ab;
@@ -148,7 +148,7 @@
       </div>
 
       <div class="panel">
-        <h2>Scorecard — optimize both</h2>
+        <h2>Scorecard (optimize both)</h2>
         <div style="display:flex;gap:14px">
           <div style="flex:1">
             <div class="sub" style="margin-bottom:2px">Economic health</div>
@@ -168,7 +168,7 @@
             <div class="sub" style="font-size:11px">policy space &amp; risk</div>
           </div>
         </div>
-        <div class="mini">Easy money can flatter the economy while quietly draining credibility — near-zero rates (no policy space), negative real rates (asset froth), heavy QE/QT, and un-anchored expectations all erode it. Your final grade averages both.</div>
+        <div class="mini">Easy money can flatter the economy while quietly draining credibility. Near-zero rates (no policy space), negative real rates (asset froth), heavy QE/QT, and un-anchored expectations all erode it. Your final grade averages both.</div>
       </div>
     </div>
   </div>
@@ -227,7 +227,7 @@ function fresh(){
 
 /* Random exogenous shocks that make each playthrough different. */
 const EVENTS = [
-  {name:"Oil supply shock", desc:"OPEC cuts output. Energy prices spike — a cost-push inflation hit.", supply:+1.6, demand:-0.3, p:0.10},
+  {name:"Oil supply shock", desc:"OPEC cuts output. Energy prices spike in a cost-push inflation hit.", supply:+1.6, demand:-0.3, p:0.10},
   {name:"Tech productivity boom", desc:"A breakout in automation lifts potential output and cools prices.", supply:-1.1, demand:+0.6, p:0.10},
   {name:"Consumer confidence surge", desc:"Households open their wallets. Demand runs hot.", supply:0, demand:+1.4, p:0.11},
   {name:"Credit crunch", desc:"Banks tighten lending. Investment and demand pull back sharply.", supply:0, demand:-1.8, p:0.09},
@@ -270,7 +270,7 @@ function step(){
   let une = P.uStar - P.okun*gap;
   // GDP growth = potential + change in the gap
   let gdp = P.potential + (gap - st.gap);
-  // Adaptive expectations, re-anchored toward target — guidance scales the anchoring strength
+  // Adaptive expectations, re-anchored toward target; guidance scales the anchoring strength
   const guide = st.guide || 1.0;
   let expInf = st.expInf + P.expAnchor*(inf - st.expInf) + guide*P.reanchor*(P.piStar - st.expInf);
   const cred = credibility(st.cred==null?100:st.cred, st.rate, st.qe||0, expInf);
@@ -291,7 +291,7 @@ function stopReason(){
   if(st.inf < 0.5 || st.inf > 4.0) return `inflation left the comfort band (${st.inf.toFixed(1)}%)`;
   if(st.une < 3.0 || st.une > 6.5) return `unemployment left the comfort band (${st.une.toFixed(1)}%)`;
   const e = pendingEvent;
-  if(e.name!=="Quiet quarter" && (e.supply>=0.8 || e.demand<=-0.8)) return `a major shock is pending — ${e.name}`;
+  if(e.name!=="Quiet quarter" && (e.supply>=0.8 || e.demand<=-0.8)) return `a major shock is pending: ${e.name}`;
   return null;
 }
 
@@ -316,9 +316,9 @@ function syncRate(){
   const v=parseFloat(rateEl.value);
   $("rateDisp").textContent=v.toFixed(2);
   const real=(v-st.expInf);
-  $("realrate").innerHTML=`Real rate ≈ <b style="color:var(--ink)">${real.toFixed(2)}%</b> `+
-    (real>P.rNeutral+0.4?"— restrictive, cooling demand":
-     real<P.rNeutral-0.4?"— accommodative, stimulating demand":"— roughly neutral");
+  $("realrate").innerHTML=`Real rate ≈ <b style="color:var(--ink)">${real.toFixed(2)}%</b>. `+
+    (real>P.rNeutral+0.4?"Restrictive, cooling demand":
+     real<P.rNeutral-0.4?"Accommodative, stimulating demand":"Roughly neutral");
   const qv=parseFloat($("qe").value);
   $("qeDisp").textContent=(qv>0?"+":"")+qv+(qv>0?" (QE)":qv<0?" (QT)":"");
 }
@@ -438,11 +438,11 @@ function finalize(){
   $("finalGrade").textContent=g; $("finalGrade").style.color=c;
   $("finalSub").innerHTML=`overall over ${qtr} quarters (${yrs} years)<br>`+
     `<span style="color:var(--ink)">Economy ${econAvg} (${ge}) &nbsp;·&nbsp; Fed credibility ${credAvg} (${gc})</span>`;
-  $("finalMsg").textContent = overall>=90?"A masterclass — a strong economy AND a sound, credible Fed.":
+  $("finalMsg").textContent = overall>=90?"A masterclass. A strong economy and a sound, credible Fed.":
     overall>=80?"A steady hand across both mandates and institutional health.":
     overall>=68?"Serviceable, but you traded off one objective for the other.":
     overall>=55?"Markets questioned your credibility.":
-    "Chaos — the economy or the Fed's standing (or both) came apart.";
+    "Chaos. The economy or the Fed's standing (or both) came apart.";
   $("overlay").style.display="flex";
 }
 $("advance").addEventListener("click",advance);

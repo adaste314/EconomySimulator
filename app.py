@@ -1,7 +1,7 @@
-"""FED Simulator — Streamlit edition.
+"""FED Simulator, Streamlit edition.
 
-You are the Federal Reserve. Each quarter you set your policy stance — the federal funds
-rate, the balance sheet (QE/QT), and forward guidance — and steer a living economy toward
+You are the Federal Reserve. Each quarter you set your policy stance (the federal funds
+rate, the balance sheet via QE/QT, and forward guidance) and steer a living economy toward
 the dual mandate (~2% inflation, ~4.5% unemployment). Play as many quarters as you like,
 then finalize to get graded. Same macro model as the HTML version.
 
@@ -40,11 +40,11 @@ def stop_reason(state, next_event):
     if not (3.0 <= state["une"] <= 6.5):
         return f"unemployment left the comfort band ({state['une']:.1f}%)"
     if next_event["name"] != "Quiet quarter" and (next_event["supply"] >= 0.8 or next_event["demand"] <= -0.8):
-        return f"a major shock is pending — {next_event['name']}"
+        return f"a major shock is pending: {next_event['name']}"
     return None
 
 EVENTS = [
-    dict(name="Oil supply shock", desc="OPEC cuts output. Energy prices spike — a cost-push inflation hit.", supply=+1.6, demand=-0.3, p=0.10),
+    dict(name="Oil supply shock", desc="OPEC cuts output. Energy prices spike in a cost-push inflation hit.", supply=+1.6, demand=-0.3, p=0.10),
     dict(name="Tech productivity boom", desc="A breakout in automation lifts potential output and cools prices.", supply=-1.1, demand=+0.6, p=0.10),
     dict(name="Consumer confidence surge", desc="Households open their wallets. Demand runs hot.", supply=0, demand=+1.4, p=0.11),
     dict(name="Credit crunch", desc="Banks tighten lending. Investment and demand pull back sharply.", supply=0, demand=-1.8, p=0.09),
@@ -215,24 +215,24 @@ with right:
     st.subheader("Policy toolkit")
     rate = st.slider("Federal funds rate (%)", 0.0, 12.0, float(s["rate"]), 0.25, disabled=fin)
     real = rate - s["expInf"]
-    stance = ("restrictive, cooling demand" if real > P["rNeutral"] + 0.4
-              else "accommodative, stimulating demand" if real < P["rNeutral"] - 0.4
-              else "roughly neutral")
-    st.caption(f"Real rate ≈ **{real:.2f}%** — {stance}")
+    stance = ("Restrictive, cooling demand" if real > P["rNeutral"] + 0.4
+              else "Accommodative, stimulating demand" if real < P["rNeutral"] - 0.4
+              else "Roughly neutral")
+    st.caption(f"Real rate ≈ **{real:.2f}%**. {stance}")
 
     qe = st.slider("Balance sheet · QT ◄ 0 ► QE", -100, 100, int(s.get("qe", 0)), 10, disabled=fin,
                    help="Quantitative easing (right) adds demand stimulus even when rates are at "
                         "zero; quantitative tightening (left) drains it.")
     guide_label = st.radio("Forward guidance", list(GUIDANCE), index=1, horizontal=True, disabled=fin,
                            help="Credibility of your commitment to 2%. Hawkish guidance re-anchors "
-                                "inflation expectations to target faster — cheaper disinflation.")
+                                "inflation expectations to target faster, so disinflation costs fewer jobs.")
 
     ev = ss.event
     if not fin:
         if ev["name"] != "Quiet quarter":
-            st.warning(f"⚡ **{ev['name']}** — {ev['desc']}")
+            st.warning(f"⚡ **{ev['name']}.** {ev['desc']}")
         else:
-            st.info("**Calm waters** — no major shock expected next quarter.")
+            st.info("**Calm waters.** No major shock expected next quarter.")
 
     sel_col, adv_col = st.columns([1, 1])
     dist = sel_col.selectbox("Advance by", list(DIST), disabled=fin, label_visibility="collapsed")
@@ -259,7 +259,7 @@ with right:
     sc2.markdown(f"<div style='font-size:34px;font-weight:800;color:{cc};margin-top:-6px'>{gc}</div>",
                  unsafe_allow_html=True)
     st.caption("Optimize **both**. Easy money flatters the economy while quietly draining the "
-               "Fed's credibility — near-zero rates (no policy space), negative real rates "
+               "Fed's credibility. Near-zero rates (no policy space), negative real rates "
                "(asset froth), heavy QE/QT, and un-anchored expectations all erode it.")
 
 # ---------- finalized results ----------
@@ -271,13 +271,13 @@ if fin and ss.qtr > 0:
     g, col = grade_for(overall)
     ge, _ = grade_for(econ_avg); gc2, _ = grade_for(cred_avg)
     yrs = ss.qtr / 4
-    msg = ("A masterclass — a strong economy AND a sound, credible Fed." if overall >= 90 else
+    msg = ("A masterclass. A strong economy and a sound, credible Fed." if overall >= 90 else
            "A steady hand across both mandates and institutional health." if overall >= 80 else
            "Serviceable, but you traded off one objective for the other." if overall >= 68 else
            "Markets questioned your credibility." if overall >= 55 else
-           "Chaos — the economy or the Fed's standing (or both) came apart.")
+           "Chaos. The economy or the Fed's standing (or both) came apart.")
     st.divider()
-    st.markdown(f"## 🏁 Tenure finalized — Overall grade "
+    st.markdown(f"## 🏁 Tenure finalized. Overall grade "
                 f"<span style='color:{col}'>{g}</span> ({overall}/100) "
                 f"over **{ss.qtr} quarters ({yrs:.1f} years)**", unsafe_allow_html=True)
     f1, f2 = st.columns(2)
